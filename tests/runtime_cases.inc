@@ -306,13 +306,29 @@ static void textureRows()
     Mesh mesh;
     mesh.textures = {{"texture_diffuse", "rows.tga"}};
     const glm::vec3 border(0.25f, 0.5f, 0.75f);
+    glEnable(GL_TEXTURE_2D); // Invalid capability in a core profile, unrelated to loading.
     CHECK(mesh.CreateTextures(shader.id, id, GL_TEXTURE_2D, GL_NEAREST, border));
     CHECK(RegressionAccess::textured(mesh));
-    t.Bind(GL_TEXTURE_2D, id);
+    t.Bind(GL_TEXTURE_2D, RegressionAccess::mapID(mesh, 0));
     float actual[4];
     glGetTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, actual);
     CHECK(actual[0] == border.r && actual[1] == border.g && actual[2] == border.b && actual[3] == 1.0f);
     t.Unbind();
+
+    // A name already bound to another target must not redirect an upload.
+    GLuint cube;
+    glGenTextures(1, &cube);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, cube);
+    Texture rejected;
+    CHECK(rejected.Create("gray.pgm", 0, GL_TEXTURE0));
+    rejected.Bind(GL_TEXTURE_2D, RegressionAccess::mapID(mesh,0));
+    rejected.Bind(GL_TEXTURE_2D, cube);
+    CHECK(rejected.GenerateMipmap(GL_NEAREST, GL_REPEAT) == -1);
+    GLint preserved = 0;
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &preserved);
+    CHECK(preserved == 3);
+    rejected.Unbind();
+    glDeleteTextures(1, &cube);
 
     // An undersized unpack buffer rejects the transfer even though the old level
     // already has the requested size. A width/height query alone would pass.

@@ -20,6 +20,7 @@ static GLFWwindow* window = nullptr;
 
 struct RegressionAccess
 {
+    static GLuint mapID(const Mesh& mesh, size_t i) { return mesh.maps[i] ? mesh.maps[i]->id : 0; }
     static bool textured(const Mesh& mesh) { return mesh.hasTexture; }
     static const auto& pool(const ParticleSystem& p) { return p.particles; }
     static const auto& meshes(const Model& m) { return m.meshes; }
@@ -383,6 +384,27 @@ static void lighting()
     CHECK(pixel({1,0,-0.1f}, {-1,0,0.1f}, 0, 0, 1) <= 2);
     CHECK(std::abs(pixel({1,0,-0.1f}, {-1,0,0.1f}, 0.2f, 0, 1) - 51) <= 2);
     CHECK(std::abs(pixel(eye, eye, 0, 0.5f, 0) - 128) <= 2);
+    // Independent diffuse and specular maps, then a tangent-space normal.
+    writeFile("dark.ppm", "P6\n1 1\n255\n   ");
+    writeFile("shine.ppm", "P6\n1 1\n255\n@@@");
+    writeFile("side.ppm", std::string("P6\n1 1\n255\n") + std::string("\xff\x80\x80", 3));
+    mesh.textures = {{"texture_specular","shine.ppm"}, {"texture_diffuse","dark.ppm"}};
+    glActiveTexture(GL_TEXTURE3);
+    CHECK(mesh.CreateTextures(s.id, 0, GL_TEXTURE_2D, GL_NEAREST, GL_REPEAT));
+    CHECK(std::abs(pixel(eye,eye,1,0,0) - 32) <= 2);
+    CHECK(std::abs(pixel(eye,eye,0,0,1) - 64) <= 2);
+    GLint active;
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
+    CHECK(active == GL_TEXTURE3);
+    mesh.textures = {{"texture_normal","side.ppm"}};
+    CHECK(mesh.CreateTextures(s.id, 0, GL_TEXTURE_2D, GL_NEAREST, GL_REPEAT));
+    CHECK(pixel(eye,eye,0,1,0) < 6);
+    writeFile("slope.pgm", std::string("P5\n3 1\n255\n") + std::string("\x00\x80\xff",3));
+    mesh.textures = {{"texture_height","slope.pgm"}};
+    CHECK(mesh.CreateTextures(s.id, 0, GL_TEXTURE_2D, GL_NEAREST, GL_REPEAT));
+    CHECK(std::abs(pixel(eye,eye,0,1,0) - 180) <= 3);
+    mesh.DeleteTextures();
+    CHECK(pixel(eye,eye,0,1,0) >= 252);
     mesh.rotation.y = 60;
     CHECK(std::abs(pixel(eye, eye, 0, 1, 0) - 128) <= 2);
     mesh.DeleteBuffers();
@@ -745,11 +767,6 @@ int main(int argc, char** argv)
                 Engine::End(window);
             }
             return 0;
-        } catch (const KnownFailure& failure) {
-            std::cerr << failure.message << '\n';
-            const auto error = glGetError();
-            Engine::End(window);
-            return error == GL_NO_ERROR && !std::getenv("PINGU_STRICT") ? 77 : 1;
         } catch (const std::exception& e) {
             std::cerr << test.name << " failed: " << e.what() << '\n';
             if (window) Engine::End(window);

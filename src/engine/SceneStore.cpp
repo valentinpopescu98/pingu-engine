@@ -59,7 +59,8 @@ namespace
                 renderer.append_attribute("model") = mesh.model.c_str();
                 if (!mesh.texturePath.empty()) renderer.append_attribute("texturePath") = mesh.texturePath.c_str();
                 if (!mesh.geometryAsset.empty()) renderer.append_attribute("geometryAsset") = mesh.geometryAsset.c_str();
-                if (!mesh.diffuseAsset.empty()) renderer.append_attribute("diffuseAsset") = mesh.diffuseAsset.c_str();
+                for (size_t i = 0; i < MapCount; ++i)
+                    if (!mesh.images[i].empty()) renderer.append_attribute(ImageAttributes[i]) = mesh.images[i].c_str();
                 if (saved.tint) vector(renderer, "color", *saved.tint, true);
             }
             if (node.light) vector(components.append_child("light"), "color", saved.lightColor, true);
@@ -115,7 +116,7 @@ bool SceneStore::Same(const GameObject& a, const GameObject& b)
             (x.tint == y.tint && a.renderer->model == b.renderer->model &&
              a.renderer->texturePath == b.renderer->texturePath &&
              a.renderer->geometryAsset == b.renderer->geometryAsset &&
-             a.renderer->diffuseAsset == b.renderer->diffuseAsset));
+             a.renderer->images == b.renderer->images));
 }
 
 void SceneStore::Changed(const XmlParser& scene)

@@ -15,10 +15,31 @@
 #include "VBO.h"
 #include "EBO.h"
 
+#include <array>
+#include <unordered_map>
+#include <memory>
+
+enum class MapSlot : size_t { Diffuse, Specular, Normal, Height, Count };
+inline constexpr size_t MapCount = static_cast<size_t>(MapSlot::Count);
+inline constexpr const char* MapNames[] = {"texture_diffuse", "texture_specular", "texture_normal", "texture_height"};
+
+// All references are released on the render thread before context teardown.
+struct TextureName
+{
+    GLuint id = 0;
+    TextureName() = default;
+    TextureName(const TextureName&) = delete;
+    TextureName& operator=(const TextureName&) = delete;
+    ~TextureName() { if (id) glDeleteTextures(1, &id); }
+};
+using MaterialMaps = std::array<std::shared_ptr<TextureName>, MapCount>;
+
 class Mesh
 {
 	friend struct RegressionAccess;
     friend class Culler;
+    friend class Model;
+    using ImageCache = std::unordered_map<std::string, std::shared_ptr<TextureName>>;
 	public:
         void CreateBuffers(std::vector<VertexStruct> vertices, std::vector<GLuint> indices,
             Mesh& parent, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color);
@@ -33,7 +54,7 @@ class Mesh
         bool IntersectsBounds(const glm::mat4& world, glm::vec3 start, glm::vec3 direction, float distance) const;
         static glm::mat4 Transform(glm::vec3 position, glm::vec3 rotation, glm::vec3 scale);
         void Draw(GLuint shaderID);
-        void Draw(GLuint shaderID, const glm::mat4& model, glm::vec3 tint, GLuint diffuseOverride = 0);
+        void Draw(GLuint shaderID, const glm::mat4& model, glm::vec3 tint, const MaterialMaps* overrides = nullptr);
         void Draw(GLuint shaderID, Mesh& parent, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color);
 
         // Mesh data
@@ -57,8 +78,7 @@ class Mesh
         EBO ebo;
 
         bool UploadTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType,
-                            GLint wrapType, const float (*borderColor)[4]);
+                            GLint wrapType, const float (*borderColor)[4], ImageCache* cache = nullptr);
         bool hasTexture = false;
-        GLenum textureDimension;
-        GLuint firstTextureID;
+        MaterialMaps maps{};
 };

@@ -10,10 +10,13 @@ struct LocalTransform
     glm::vec3 position{0}, rotation{0}, scale{1};
 };
 
+inline constexpr const char* ImageAttributes[] = {"diffuseAsset", "specularAsset", "normalAsset", "heightAsset"};
+
 struct MeshRenderer
 {
     std::string model, texturePath;
-    std::string geometryAsset, diffuseAsset;
+    std::string geometryAsset;
+    std::array<std::string, MapCount> images{};
     std::optional<glm::vec3> tint;
 };
 
@@ -54,6 +57,7 @@ struct InspectorChanges
     std::optional<LocalTransform> transform;
     std::optional<glm::vec3> lightColor, tint;
     bool followLight = false, resetTransform = false;
+    MapSlot slot = MapSlot::Diffuse;
     AssetKind assetKind = AssetKind::Other;
     std::string assetPath; // Empty restores the scene default for this slot.
 };

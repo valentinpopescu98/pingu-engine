@@ -143,6 +143,16 @@ void RegressionAccess::placement()
     CHECK(preview.Begin(w.project.files,"shape.obj",w.parser.generation-1,error));
     CHECK(w.parser.Place(preview, std::nullopt, w.modelLights, w.modelObjects, error).empty());
     preview.Cancel();
+    writeFile("surface.ppm", "P6\n1 1\n255\nabc");
+    CHECK(w.project.files.Import("surface.ppm"));
+    SceneEdit material{SceneEdit::Kind::Inspect, w.parser.generation, "placed-3", {}};
+    material.changes.assetKind = AssetKind::Image;
+    material.changes.slot = MapSlot::Normal;
+    material.changes.assetPath = "surface.ppm";
+    CHECK(w.Edit(material) && w.project.scene.Dirty());
+    CHECK(w.Undo() && !w.project.scene.Dirty());
+    CHECK(w.Redo() && w.parser.Find("placed-3")->renderer->images[2] == "surface.ppm");
+    CHECK(w.Undo() && !w.project.scene.Dirty());
     // A child at local zero must not continuously push its own parent away.
     CHECK(preview.Begin(w.project.files,"shape.obj",w.parser.generation,error));
     const auto child = w.parser.Place(preview, "placed-3", w.modelLights, w.modelObjects, error);

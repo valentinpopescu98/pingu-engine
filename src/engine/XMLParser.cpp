@@ -89,12 +89,13 @@ namespace
             validate(components, {}, {"meshRenderer", "light"}, {"script"});
             if (auto mesh = components.child("meshRenderer"))
             {
-                validate(mesh, {"model", "texturePath", "geometryAsset", "diffuseAsset"}, {"color"});
+                validate(mesh, {"model", "texturePath", "geometryAsset", "diffuseAsset", "specularAsset", "normalAsset", "heightAsset"}, {"color"});
                 auto& renderer = item.renderer.emplace();
                 renderer.model = required(mesh, "model");
                 renderer.texturePath = mesh.attribute("texturePath").value();
                 renderer.geometryAsset = mesh.attribute("geometryAsset").value();
-                renderer.diffuseAsset = mesh.attribute("diffuseAsset").value();
+                for (size_t i = 0; i < MapCount; ++i)
+                    renderer.images[i] = mesh.attribute(ImageAttributes[i]).value();
                 if (auto color = mesh.child("color")) renderer.tint = vector3(color, true);
             }
             if (auto light = components.child("light"))
@@ -180,12 +181,12 @@ bool XmlParser::CreateModels(std::vector<Model>& lights, std::vector<Model>& obj
         const auto& mesh = *node.renderer;
         if (node.light) model.markerTint = mesh.tint;
         else model.color = mesh.tint.value_or(glm::vec3(1));
-        auto restore = [&](AssetKind kind, const std::string& relative) {
+        auto restore = [&](AssetKind kind, const std::string& relative, MapSlot slot = MapSlot::Diffuse) {
             ProjectFiles::Path file;
             std::string error;
             if (project && !relative.empty() &&
                 project->Resolve(std::filesystem::u8path(relative), file, error) &&
-                ProjectFiles::Kind(file) == kind && model.SetAsset(kind, file, error)) return;
+                ProjectFiles::Kind(file) == kind && model.SetAsset(kind, file, error, slot)) return;
             assetWarning += node.id + " / " + relative + " - " +
                 (error.empty() ? "invalid project asset" : error) + "\n";
         };
@@ -197,11 +198,12 @@ bool XmlParser::CreateModels(std::vector<Model>& lights, std::vector<Model>& obj
         {
             model.Import(origin, mesh.model, mesh.texturePath, model.position, model.rotation, model.scale, model.color);
             if (!model.CreateTextures(texture, program))
-                assetWarning += node.id + " / " + mesh.model + " - drawing affected meshes without textures\n";
+                assetWarning += node.id + " / " + mesh.model + " - some material maps unavailable\n";
             texture = model.nextTextureID;
         }
         if (!mesh.geometryAsset.empty()) restore(AssetKind::Geometry, mesh.geometryAsset);
-        if (!mesh.diffuseAsset.empty()) restore(AssetKind::Image, mesh.diffuseAsset);
+        for (size_t i = 0; i < MapCount; ++i)
+            if (!mesh.images[i].empty()) restore(AssetKind::Image, mesh.images[i], static_cast<MapSlot>(i));
     }
     IndexBranches(objects);
     Sync(lights, objects);

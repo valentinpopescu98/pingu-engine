@@ -418,3 +418,27 @@ The companion project [deepfake-animator](https://github.com/valentinpopescu98/d
 See the [contribution guide](CONTRIBUTING.md) before opening a pull request.
 External contributions require a [Contributor License Agreement](CLA.md) that permits
 commercial relicensing while contributors keep ownership. Pingu Engine remains MIT-licensed.
+
+### Material maps
+
+For a mesh renderer with a texturePath, each Assimp mesh uses its own material.
+The Phong shader supports one image per slot on UV set 0.
+
+| Inspector slot | Input | Effect |
+|---|---|---|
+| Diffuse | map_Kd | Base color and alpha |
+| Specular | map_Ks | RGB highlight strength |
+| Normal | Tangent-space RGB, positive Y | Surface orientation |
+| Height | Red channel of bump or displacement | Bump shading without moving vertices |
+
+The OBJ importer treats bump filenames containing normal or _nrm as normal maps
+(for example the bundled backpack). Other bump files use height. Explicit normal
+maps take precedence. Missing or degenerate UVs disable normal and bump effects.
+Texture references must be relative to the configured texture directory.
+
+Drag an image from Project onto Diffuse or expand Material maps in the Inspector
+for the additional slots on a lit mesh. An override affects all meshes in the
+selected renderer. Reset restores each mesh's imported map. Save persists
+diffuseAsset, specularAsset, normalAsset and heightAsset relative to Assets.
+Light markers use only diffuse. Project OBJ drops load geometry and use the
+Inspector for images. They do not automatically import adjacent MTL files.

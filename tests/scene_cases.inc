@@ -1,6 +1,6 @@
 // Each case has an isolated CTest working directory. Use small real OBJ/XML
 // fixtures for exact expectations and the bundled demo for end-to-end startup.
-struct KnownFailure { const char* message; };
+
 
 static void triangleFixture()
 {
@@ -270,6 +270,11 @@ static void demoScene()
         CHECK(!mesh.textures.empty());
         const auto& map = mesh.textures.front();
         CHECK(map.type == "texture_diffuse");
+        if (i == 1)
+        {
+            CHECK(RegressionAccess::mapID(mesh, 1));
+            CHECK(RegressionAccess::mapID(mesh, 2));
+        }
         CHECK(map.path == (i == 1 ? "resources/textures/backpack/diffuse.jpg" :
                                    "resources/textures/scimitar/diffuse.jpg"));
     }
@@ -300,7 +305,7 @@ static void demoScene()
 
 static void meshMaterials()
 {
-    writeFile("pair.mtl", "newmtl red\nmap_Kd red.ppm\nnewmtl blue\nmap_Kd blue.ppm\n");
+    writeFile("pair.mtl", "newmtl red\nmap_Kd red.ppm\nmap_Ks red.ppm\nnewmtl blue\nmap_Kd blue.ppm\nmap_Ks ./red.ppm\n");
     writeFile("pair.obj", "mtllib pair.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 1 1 0\n"
               "o first\nusemtl red\nf 1 2 3\no second\nusemtl blue\nf 2 4 3\n");
     writeFile("red.ppm", "P6\n4 1\n255\nr00r00r00r00");
@@ -314,26 +319,41 @@ static void meshMaterials()
     model.Import(parent, "pair.obj", "./", glm::vec3(0), glm::vec3(0), glm::vec3(1), glm::vec3(1));
     const auto& meshes = RegressionAccess::meshes(model);
     CHECK(meshes.size() == 2);
-    // Isolate map assignment from #28 by supplying the program and reserving names.
+    // Independent GL names must survive a model reload and teardown.
     GLuint names[2];
     glGenTextures(2, names);
+    glBindTexture(GL_TEXTURE_2D, names[0]);
     CHECK(model.CreateTextures(names[0], s.id));
     const auto& first = meshes[0].textures;
     const auto& second = meshes[1].textures;
     CHECK(!first.empty() && !second.empty());
     CHECK(fs::path(first[0].path).filename() == "red.ppm");
-    const bool same = first.size() == 1 && second.size() == 1 && first[0].path == second[0].path;
-    const bool correct = first.size() == 1 && second.size() == 1 &&
+    const bool correct = first.size() == 2 && second.size() == 2 &&
                          fs::path(second[0].path).filename() == "blue.ppm";
     for (const auto& mesh : meshes) CHECK(RegressionAccess::textured(mesh));
+    CHECK(RegressionAccess::mapID(meshes[0],0) != RegressionAccess::mapID(meshes[1],0));
+    s.InitMatrices(glm::mat4(1), glm::mat4(1));
+    s.InitMaterial(glm::vec3(0,0,2),glm::vec3(1),glm::vec3(0,0,2),glm::vec3(1),glm::vec3(0),glm::vec3(0),1);
+    glViewport(0,0,64,64);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    model.Draw(s.id);
+    unsigned char red[4]{}, blue[4]{};
+    glReadPixels(38,38,1,1,GL_RGBA,GL_UNSIGNED_BYTE,red);
+    glReadPixels(58,58,1,1,GL_RGBA,GL_UNSIGNED_BYTE,blue);
+    CHECK(red[0] == 'r' && red[2] == '0' && blue[0] == '0' && blue[2] == 'b');
+    const auto oldRed = RegressionAccess::mapID(meshes[0],0);
+    CHECK(RegressionAccess::mapID(meshes[1],1) == oldRed);
+    const auto oldBlue = RegressionAccess::mapID(meshes[1],0);
     writeFile("red.ppm", "invalid");
     writeFile("blue.ppm", "invalid");
     CHECK(!model.CreateTextures(names[0], s.id));
+    CHECK(!glIsTexture(oldRed) && !glIsTexture(oldBlue));
     for (const auto& mesh : meshes) CHECK(!RegressionAccess::textured(mesh));
     model.DeleteBuffers();
     model.DeleteTextures();
+    CHECK(glIsTexture(names[0]));
     glDeleteTextures(2, names);
     s.Delete();
-    if (same) throw KnownFailure{"#32 both meshes received the first diffuse map"};
+    CHECK(glIsTexture(names[0]) == GL_FALSE);
     CHECK(correct);
 }

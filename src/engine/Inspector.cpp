@@ -27,7 +27,7 @@ namespace
         return changed;
     }
 
-    void assetSlot(const char* title, AssetKind kind, const std::string& current, InspectorChanges& edit)
+    void assetSlot(const char* title, AssetKind kind, const std::string& current, InspectorChanges& edit, MapSlot slot = MapSlot::Diffuse)
     {
         ImGui::PushID(title);
         const char* type = kind == AssetKind::Image ? "PINGU_IMAGE" : "PINGU_OBJ";
@@ -37,6 +37,7 @@ namespace
             if (const auto* payload = ImGui::AcceptDragDropPayload(type))
             {
                 edit.assetKind = kind;
+                edit.slot = slot;
                 edit.assetPath = static_cast<const char*>(payload->Data);
             }
             ImGui::EndDragDropTarget();
@@ -44,7 +45,7 @@ namespace
         if (!current.empty())
         {
             ImGui::SameLine();
-            if (ImGui::Button("Reset", {-1,24})) edit.assetKind = kind;
+            if (ImGui::Button("Reset", {-1,24})) { edit.assetKind = kind; edit.slot = slot; }
             ImGui::TextWrapped("%s", current.c_str());
         }
         ImGui::PopID();
@@ -98,8 +99,14 @@ void HierarchyPanel::Inspector()
     if (node.renderer)
     {
         ImGui::TextColored(mint, "PROJECT ASSETS");
-        assetSlot("Diffuse   /   Drop image", AssetKind::Image, node.renderer->diffuseAsset, changes);
+        assetSlot("Diffuse   /   Drop image", AssetKind::Image, node.renderer->images[0], changes);
         assetSlot("Geometry   /   Drop OBJ", AssetKind::Geometry, node.renderer->geometryAsset, changes);
+        if (!node.light && ImGui::CollapsingHeader("Material maps"))
+        {
+            assetSlot("Specular   /   Drop image", AssetKind::Image, node.renderer->images[1], changes, MapSlot::Specular);
+            assetSlot("Normal   /   Drop image", AssetKind::Image, node.renderer->images[2], changes, MapSlot::Normal);
+            assetSlot("Height   /   Drop image", AssetKind::Image, node.renderer->images[3], changes, MapSlot::Height);
+        }
     }
 
     constexpr auto open = ImGuiTreeNodeFlags_DefaultOpen;

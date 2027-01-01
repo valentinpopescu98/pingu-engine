@@ -115,8 +115,9 @@ static void projectRendering()
     ScriptingSystem scripts;
     ScriptingSystem::Frame frame;
     std::string error;
-    auto assign = [&](AssetKind kind, const char* file) {
+    auto assign = [&](AssetKind kind, const char* file, MapSlot slot = MapSlot::Diffuse) {
         SceneEdit edit{SceneEdit::Kind::Inspect, scene.generation, "item", {}};
+        edit.changes.slot = slot;
         edit.changes.assetKind = kind;
         edit.changes.assetPath = file;
         return scene.Apply(edit,lights,objects,scripts,frame,error,&files);
@@ -142,12 +143,15 @@ static void projectRendering()
     CHECK(assign(AssetKind::Geometry,"shift.obj"));
     CHECK(!assign(AssetKind::Geometry,"broken.obj"));
     CHECK(sample(39) == glm::ivec3(0) && sample(7) == glm::ivec3(0,255,0));
+    for (auto slot : {MapSlot::Specular, MapSlot::Normal, MapSlot::Height})
+        CHECK(assign(AssetKind::Image,"green.ppm",slot));
     CHECK(store.Save(scene));
     objects[0].DeleteBuffers();
     objects.clear();
     CHECK(store.Open(scene,files,0));
     CHECK(scene.CreateModels(lights,objects,0,&files));
     CHECK(sample(39) == glm::ivec3(0) && sample(7) == glm::ivec3(0,255,0));
+    for (const auto& path : scene.Find("item")->renderer->images) CHECK(path == "green.ppm");
     CHECK(assign(AssetKind::Geometry,"") && sample(39) == glm::ivec3(0,255,0));
     CHECK(assign(AssetKind::Image,"") && sample(39) == glm::ivec3(255));
     objects[0].DeleteBuffers();

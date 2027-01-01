@@ -126,7 +126,7 @@ bool World::Init(const ProjectFiles::Path& assets)
 	meshObjects[1].CreateBuffers(Utils::pyramidVertices, Utils::pyramidIndices, noiseTexture,
 		meshObjects[0], glm::vec3(2.0f, 0.0f, -2.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(1.0f, 1.0f, 1.0f), glm::vec3(0.0f, 1.0f, 1.0f));
 
-	// Texture setup writes sampler uniforms to the current program.
+	// Material samplers are set per draw.
 	objectShader.Use();
 	if (!meshObjects[0].CreateTextures(objectShader.id, 0, GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT))
 		std::cerr << "[WARNING] [World] Drawing the cube without " << defaultTexture.front().path << '\n';

@@ -164,8 +164,8 @@ bool XmlParser::Apply(const SceneEdit& edit, std::vector<Model>& lights, std::ve
                 if (!project->Resolve(std::filesystem::u8path(change.assetPath), path, error)) return false;
                 if (ProjectFiles::Kind(path) != change.assetKind) return reject(error, "Wrong asset type.");
             }
-            if (!model.SetAsset(change.assetKind, path, error)) return false;
-            auto& field = change.assetKind == AssetKind::Geometry ? node.renderer->geometryAsset : node.renderer->diffuseAsset;
+            if (!model.SetAsset(change.assetKind, path, error, change.slot)) return false;
+            auto& field = change.assetKind == AssetKind::Geometry ? node.renderer->geometryAsset : node.renderer->images.at(static_cast<size_t>(change.slot));
             field = change.assetPath;
         }
         if (change.name) node.name = *change.name;

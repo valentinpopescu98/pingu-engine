@@ -17,7 +17,7 @@ Each case runs in its own process. The read-only lua case runs from the packaged
 |---|---|---|
 | CPU | Collision direction, coincident centers, camera matrices, translated frustum, geometry indices, random bounds, particle wrapping and expiry | Interactive input (#36) |
 | Files and scripting | Binary reads and errors, XML v2 validation, graph and script attachments, missing scene startup, Lua demo calls, PNG decoding | Full scene validation, atomic reload (#31) |
-| GL | Buffer lifetime, cull state, GLSL failure paths, Phong pixel samples, OBJ import, texture readback and mipmaps, particle reuse, ImGui frame | Texture ownership and materials, transparency, GPU leak checks (#28, #32, #35, #37) |
+| GL | Buffer lifetime, cull state, GLSL failure paths, Phong pixel samples, OBJ import, texture readback and mipmaps, particle reuse, ImGui frame | Transparency and GPU leak checks (#35, #37) |
 
 Linux CI uses software rendering. Windows CI runs CPU cases and separately checks DLL loading. The existing compatibility jobs still test packaged outputs. Interactive input, native GPU drivers, performance and leak detection need additional coverage. Related work in #12 and #18.
 
@@ -40,29 +40,15 @@ Linux CI uses software rendering. Windows CI runs CPU cases and separately check
 * Linux GL tests use real XML, OBJ and MTL files. They check nested and sibling transforms, matrix values read back after drawing and collision separation, material uniforms across draws, per-mesh textures, and ambient-only rendering with an empty scene and one hidden demo frame through World initialization, update, GUI and shutdown.
 * The demo case copies assets to its own working directory. Delete the corresponding tests/work directory in the build tree before rerunning after resource removals.
 
-### Reading known failures
-
-One case can return 77 for a recognized defect. CTest records them as skipped, never passed. Other mismatches and unexpected remaining GL errors fail normally. With the environment variable PINGU_STRICT set, these reproductions also fail. Once a fix lands, remove the corresponding exception and skip property.
-
-| Case | Current reproduction |
-|---|---|
-| mesh_materials | #32 both meshes use the first diffuse map instead of separate maps |
-
-Run the strict cases with diagnostics on Linux:
-
-```sh
-PINGU_STRICT=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --test-dir build -L gl -V
-```
-
 ## Runtime regressions
 
-27 CPU and 33 GL cases in total. The known material failure above remains isolated.
+27 CPU and 33 GL cases in total.
 The runtime cases add the following checks.
 
 * CPU checks all six frustum planes, a turned camera and aspect changes, unequal collision radii, particle integration and Lua recovery after malformed input and a missing function.
 * GL checks context recreation, idle input, clock bookkeeping, recovery from missing and empty OBJ files, grayscale row orientation, light shader pixels and particle RGB and scale interpolation. Clock checks use GLFW time reads instead of sleep thresholds. Particle tests use sampled starting values.
-* `texture_rows` checks missing and invalid files and reads back 3×2 gray+alpha, RGB and RGBA images with repeat and border wrapping. A shader samples both a gray+alpha texel and the colored border into an RGBA8 framebuffer. An undersized pixel unpack buffer forces a same-size reload to fail. The mesh must stop using the previous texture, restore unpack alignment and allow a fresh upload. The test supplies the destination handle pending #28.
-* `mesh_materials` also checks that failed model reloads leave every affected mesh untextured before reporting the known material mapping issue (#32).
+* `texture_rows` checks missing and invalid files and reads back 3×2 gray+alpha, RGB and RGBA images with repeat and border wrapping. A shader samples both a gray+alpha texel and the colored border into an RGBA8 framebuffer. An undersized pixel unpack buffer forces a same-size reload to fail. The mesh must stop using the previous texture, restore unpack alignment and allow a fresh upload.
+* `mesh_materials` checks independent rendered colors, unrelated texture survival and failed reloads. `lighting` samples separate diffuse, specular and normal maps.
 * These tests do not establish active mouse sensitivity, transparent blending, native-driver behavior, leak freedom or support for every image format. Lua tests cover packaged startup, persistent and isolated states, diagnostics, callback failures, invalid camera writes and shutdown. lua_gameplay checks extensions, transforms, lighting and rollback. The demo checks the World bridge and shader uniforms and requires clean GL startup.
 
 ## Frustum culling
