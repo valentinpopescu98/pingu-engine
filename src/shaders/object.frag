@@ -19,52 +19,56 @@ uniform vec3 lightColor; // Color of the light source (TODO: implement a combine
 uniform vec3 lightPos; // Color of the light position (TODO: implement an array of many light sources)
 uniform vec3 camPos; // Position of the camera
 uniform sampler2D texture_diffuse1; // Value coresponding to the used diffuse texture slot
-//uniform sampler2D texture_specular1; // Value coresponding to the used specular texture slot
-//uniform sampler2D texture_normal1; // Value coresponding to the used normal texture slot
+uniform sampler2D texture_specular1;
+uniform sampler2D texture_normal1;
+uniform sampler2D texture_height1;
+uniform bool hasSpecular, hasNormal, hasHeight;
 uniform Material material;
+
+// Recover a tangent frame from the actual world-space triangle and UVs.
+// Preserve handedness on mirrored islands and ignore degenerate UVs.
+vec3 surfaceNormal(vec3 n)
+{
+    if (!hasNormal && !hasHeight) return n;
+    vec3 dx = dFdx(objPos), dy = dFdy(objPos);
+    vec2 u = dFdx(textCoord), v = dFdy(textCoord);
+    float det = u.x * v.y - u.y * v.x;
+    vec3 t = (dx * v.y - dy * u.y) * sign(det);
+    vec3 b = (dy * u.x - dx * v.x) * sign(det);
+    t -= n * dot(t, n);
+    if (abs(det) < 1e-12 || dot(t,t) < 1e-20) return n;
+    t = normalize(t);
+    vec3 bitangent = cross(n, t);
+    if (dot(bitangent, b) < 0.0) bitangent = -bitangent;
+    vec3 local = vec3(0, 0, 1);
+    if (hasNormal)
+        local = textureGrad(texture_normal1, textCoord, u, v).rgb * 2.0 - 1.0;
+    if (hasHeight)
+    {
+        vec2 stepUV = 1.0 / vec2(textureSize(texture_height1, 0));
+        vec2 x = vec2(stepUV.x, 0), y = vec2(0, stepUV.y);
+        local.x += textureGrad(texture_height1, textCoord-x, u, v).r
+                 - textureGrad(texture_height1, textCoord+x, u, v).r;
+        local.y += textureGrad(texture_height1, textCoord-y, u, v).r
+                 - textureGrad(texture_height1, textCoord+y, u, v).r;
+    }
+    if (dot(local, local) < 1e-8) return n;
+    return normalize(mat3(t, bitangent, n) * local);
+}
 
 void main()
 {
-	vec4 textDiff, textSpec, textNorm;
-
-	if (!hasTexture)
-	{
-		textDiff = vec4(1.0f);
-		//textSpec = vec4(1.0f);
-		//textNorm = vec4(1.0f);
-	}
-	else
-	{
-		textDiff = texture(texture_diffuse1, textCoord);
-		//textSpec = texture(texture_specular1, textCoord);
-		//textNorm = texture(texture_normal1, textCoord);
-	}
-
-	vec3 outNormal = normalize(normal); // Normalize the interpolated world-space normal to unit length
-
-	vec3 ambient = material.ambient; // Ambient light value
-
-	vec3 lightDirection = normalize(lightPos - objPos); // Calculate light direction and normalize it
-	/* Calculate cos between normal and light direction.
-	   Take the maximum between this and 0 because the higher the cos,
-	   the lower the angle is, so at higher angles take a lower value
-	   and diffuse lesser light. */
-	float diff = max(dot(outNormal, lightDirection), 0.0f);
-	vec3 diffuse = diff * material.diffuse;
-
-	// Specular highlights are only possible when the light illuminates this surface.
-	float spec = 0.0f;
-	if (diff > 0.0f)
-	{
-		vec3 viewDirection = normalize(camPos - objPos);
-		vec3 reflectionDirection = reflect(-lightDirection, outNormal);
-		spec = pow(max(dot(viewDirection, reflectionDirection), 0.0f), material.shininess);
-	}
-	vec3 specular = spec * material.specular;
-
-	vec3 phong = ambient + diffuse + specular;
-
-	outColor =  textDiff * vec4(color * lightColor * phong, 1.0f); // Output color of each fragment
-	//outColor =  mix(textDiff, textSpec, textNorm) *	vec4(color * lightColor * phong, 1.0f); // Output color of each fragment
-	
+    vec4 albedo = hasTexture ? texture(texture_diffuse1, textCoord) : vec4(1);
+    vec3 reflectance = hasSpecular ? texture(texture_specular1, textCoord).rgb : vec3(1);
+    vec3 n = surfaceNormal(normalize(normal));
+    vec3 l = normalize(lightPos - objPos);
+    float diffuse = max(dot(n, l), 0.0);
+    float specular = 0.0;
+    if (diffuse > 0.0)
+    {
+        vec3 viewDir = normalize(camPos - objPos);
+        specular = pow(max(dot(viewDir, reflect(-l, n)), 0.0), material.shininess);
+    }
+    vec3 base = albedo.rgb * color * (material.ambient + diffuse * material.diffuse);
+    outColor = vec4(lightColor * (base + specular * material.specular * reflectance), albedo.a);
 }

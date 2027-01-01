@@ -17,9 +17,10 @@ namespace
 	}
 }
 
-bool Texture::Create(const char* imagePath, GLuint id, GLenum unit)
+bool Texture::Create(const char* imagePath, GLuint, GLenum unit)
 {
 	bytes.reset();
+	CheckTextureErrors("pending before texture creation");
 	if (!imagePath) return false;
 	stbi_set_flip_vertically_on_load(true);
 	int channels = 0;
@@ -36,9 +37,13 @@ bool Texture::Create(const char* imagePath, GLuint id, GLenum unit)
 	}
 	const GLenum formats[] = {GL_RED, GL_RG, GL_RGB, GL_RGBA};
 	format = formats[channels - 1];
-	glGenTextures(1, &id);
 	glActiveTexture(unit);
-	return true;
+    if (!CheckTextureErrors("selecting texture unit"))
+    {
+        bytes.reset();
+        return false;
+    }
+    return true;
 }
 
 void Texture::Delete(GLuint id)

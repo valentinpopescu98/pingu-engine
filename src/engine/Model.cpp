@@ -1,5 +1,8 @@
 #include "Culler.h"
 #include "Model.h"
+#include <filesystem>
+#include <algorithm>
+#include <cctype>
 
 // Import mesh. Use with render method without texture parameters
 void Model::Import(Model& parent, std::string modelPath, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color)
@@ -46,28 +49,8 @@ void Model::Import(Model& parent, std::string modelPath, std::string texturesDir
         return;
     }
 
-    aiNode* root = scene->mRootNode;
-    if (root->mNumMeshes == 0 && root->mNumChildren > 0)
-    {
-        root = root->mChildren[0];
-    }
-
-    for (GLuint i = 0; i < root->mNumMeshes; i++)
-    {
-        aiMesh* mesh = scene->mMeshes[root->mMeshes[i]];
-        aiMaterial* material = scene->mMaterials[mesh->mMaterialIndex];
-
-        std::vector<TextureStruct> diffuseMaps = ReadTexturesOfType(material, aiTextureType_DIFFUSE, "texture_diffuse");
-        textures.insert(textures.end(), diffuseMaps.begin(), diffuseMaps.end());
-
-        /*std::vector<TextureStruct> specularMaps = ReadTexturesOfType(material, aiTextureType_SPECULAR, "texture_specular");
-        textures.insert(textures.end(), specularMaps.begin(), specularMaps.end());
-
-        std::vector<TextureStruct> normalMaps = ReadTexturesOfType(material, aiTextureType_HEIGHT, "texture_normal");
-        textures.insert(textures.end(), normalMaps.begin(), normalMaps.end());*/
-    }
-
     ProcessNode(scene->mRootNode, scene);
+    this->texturesDirPath.clear();
 }
 
 // Create textures for imported models
@@ -76,7 +59,6 @@ bool Model::CreateTextures(GLuint firstTextureID, GLuint program)
     bool success = true;
     for (GLuint i = 0; i < meshes.size(); i++)
     {
-        meshes[i].textures = textures; // Give the parsed textures to each mesh
         // Visit every mesh so a failed reload also clears later meshes' stale maps.
         if (!meshes[i].CreateTextures(program, firstTextureID, GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT))
             success = false;
@@ -90,8 +72,7 @@ bool Model::CreateTextures(GLuint firstTextureID, GLuint program)
 void Model::DeleteBuffers()
 {
     RestoreGeometry();
-    if (diffuseOverride) glDeleteTextures(1, &diffuseOverride);
-    diffuseOverride = 0;
+    overrides = {};
     for (GLuint i = 0; i < meshes.size(); i++)
     {
         meshes[i].DeleteBuffers();
@@ -103,7 +84,7 @@ void Model::Retire()
     if (!alive) return;
     alive = visible = false;
     DeleteBuffers();
-    // Preserve texture ownership records until normal world shutdown.
+    DeleteTextures();
     for (auto& mesh : meshes)
     {
         std::vector<VertexStruct>().swap(mesh.vertices);
@@ -114,6 +95,8 @@ void Model::Retire()
 // Delete all textures for all the meshes
 void Model::DeleteTextures()
 {
+    overrides = {};
+    for (auto& mesh : originalMeshes) mesh.DeleteTextures();
     for (GLuint i = 0; i < meshes.size(); i++)
     {
         meshes[i].DeleteTextures();
@@ -135,7 +118,7 @@ void Model::Draw(GLuint shaderID, const Culler* frustum)
     const auto transform = TransformMatrix();
     for (auto& mesh : meshes)
         if (!frustum || frustum->Visible(mesh, transform))
-            mesh.Draw(shaderID, transform, markerTint.value_or(color), diffuseOverride);
+            mesh.Draw(shaderID, transform, markerTint.value_or(color), &overrides);
 }
 
 int Model::CheckErrors(const aiScene* scene, Assimp::Importer& importer)
@@ -146,44 +129,6 @@ int Model::CheckErrors(const aiScene* scene, Assimp::Importer& importer)
         return -1;
     }
     return 0;
-}
-
-std::vector<TextureStruct> Model::ReadTexturesOfType(aiMaterial* mat, aiTextureType type, std::string typeName)
-{
-    std::vector<TextureStruct> textures;
-    std::vector<TextureStruct> texturesLoaded;
-
-    for (GLuint i = 0; i < mat->GetTextureCount(type); i++)
-    {
-        aiString str;
-
-        mat->GetTexture(type, i, &str);
-        bool skip = false;
-
-        for (GLuint j = 0; j < texturesLoaded.size(); j++)
-        {
-            if (texturesLoaded[j].path == str.C_Str())
-            {
-                textures.push_back(texturesLoaded[j]);
-                skip = true;
-                break;
-            }
-        }
-
-        if (!skip)
-        {
-            // If texture hasn't been loaded already, load it
-            TextureStruct texture;
-            std::string textPath = texturesDirPath + str.C_Str();
-            texture.type = typeName;
-            texture.path = textPath;
-
-            textures.push_back(texture);
-            texturesLoaded.push_back(texture); // Add to loaded textures
-        }
-    }
-
-    return textures;
 }
 
 Mesh Model::ProcessMesh(aiMesh* mesh, const aiScene* scene)
@@ -251,7 +196,33 @@ Mesh Model::ProcessMesh(aiMesh* mesh, const aiScene* scene)
             indices.push_back(face.mIndices[j]);
     }
 
-    // Process material
+    // Each Assimp mesh refers to its own material, including nested nodes.
+    if (!texturesDirPath.empty() && mesh->mMaterialIndex < scene->mNumMaterials)
+    {
+        const auto* material = scene->mMaterials[mesh->mMaterialIndex];
+        auto add = [&](aiTextureType type, MapSlot slot) {
+            aiString file;
+            if (material->GetTexture(type, 0, &file) != AI_SUCCESS) return;
+            std::string relative = file.C_Str();
+            std::replace(relative.begin(), relative.end(), '\\', '/');
+            auto path = std::filesystem::u8path(relative).lexically_normal();
+            if (path.empty() || path.has_root_path() || *path.begin() == "..") return;
+            // Many OBJ exporters put tangent-space normals in map_Bump.
+            auto stem = path.stem().u8string();
+            std::transform(stem.begin(), stem.end(), stem.begin(),
+                [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (type == aiTextureType_HEIGHT && (stem.find("normal") != std::string::npos ||
+                stem.find("_nrm") != std::string::npos)) slot = MapSlot::Normal;
+            const auto* key = MapNames[static_cast<size_t>(slot)];
+            for (const auto& existing : textures) if (existing.type == key) return;
+            textures.push_back({key, (std::filesystem::u8path(texturesDirPath) / path).generic_u8string()});
+        };
+        add(aiTextureType_DIFFUSE, MapSlot::Diffuse);
+        add(aiTextureType_SPECULAR, MapSlot::Specular);
+        add(aiTextureType_NORMALS, MapSlot::Normal);
+        add(aiTextureType_HEIGHT, MapSlot::Height);
+        add(aiTextureType_DISPLACEMENT, MapSlot::Height);
+    }
     Mesh meshObj;
     meshObj.CreateBuffers(vertices, indices, textures,
         origin, this->position, this->rotation, this->scale, this->color);

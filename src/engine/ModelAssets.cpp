@@ -60,18 +60,16 @@ void Model::RestoreGeometry()
     meshes.swap(originalMeshes);
 }
 
-bool Model::SetAsset(AssetKind kind, const ProjectFiles::Path& path, std::string& error)
+bool Model::SetAsset(AssetKind kind, const ProjectFiles::Path& path, std::string& error, MapSlot slot)
 {
+    const auto index = static_cast<size_t>(slot);
+    if (index >= MapCount) return fail(error, "Unknown material slot.");
     if (!alive || kind == AssetKind::Other || (meshes.empty() && (kind != AssetKind::Geometry || path.empty())))
         return fail(error, "Select a live mesh renderer.");
     if (path.empty())
     {
         if (kind == AssetKind::Geometry) RestoreGeometry();
-        else
-        {
-            if (diffuseOverride) glDeleteTextures(1, &diffuseOverride);
-            diffuseOverride = 0;
-        }
+        else overrides[index].reset();
         return true;
     }
 
@@ -83,7 +81,13 @@ bool Model::SetAsset(AssetKind kind, const ProjectFiles::Path& path, std::string
     input.seekg(0);
     if (!input.read(reinterpret_cast<char*>(bytes.data()), length))
         return fail(error, "Incomplete asset read.");
-    if (kind == AssetKind::Image) return upload(bytes, diffuseOverride, error);
+    if (kind == AssetKind::Image)
+    {
+        auto next = std::make_shared<TextureName>();
+        if (!upload(bytes, next->id, error)) return false;
+        overrides[index] = std::move(next);
+        return true;
+    }
 
     Assimp::Importer importer;
     const auto* scene = importer.ReadFileFromMemory(bytes.data(), bytes.size(),

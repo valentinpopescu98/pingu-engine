@@ -116,50 +116,52 @@ bool Mesh::CreateTextures(GLuint shaderID, GLuint firstTextureID, GLenum texture
     return UploadTextures(shaderID, firstTextureID, textureDimension, interpType, GL_CLAMP_TO_BORDER, &color);
 }
 
-bool Mesh::UploadTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType,
-                          GLint wrapType, const float (*borderColor)[4])
+bool Mesh::UploadTextures(GLuint, GLuint, GLenum target, GLint filter,
+                          GLint wrap, const float (*border)[4])
 {
-    hasTexture = false;
-    if (wrapType == GL_CLAMP_TO_BORDER && !borderColor) return false;
-    this->textureDimension = textureDimension;
-    this->firstTextureID = firstTextureID;
-
-    // Mesh copies never need to share an in-progress decode.
-    Texture texture;
-    GLuint diffuseNr = 1;
-    for (GLuint i = 0; i < textures.size(); i++)
+    DeleteTextures();
+    if (target != GL_TEXTURE_2D || (wrap == GL_CLAMP_TO_BORDER && !border)) return false;
+    GLint active, previous;
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
+    glActiveTexture(GL_TEXTURE0);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+    bool success = true;
+    for (const auto& source : textures)
     {
-        if (!texture.Create(textures[i].path.c_str(), i + firstTextureID, GL_TEXTURE0 + i))
-        {
-            std::cerr << "[ERROR] [Mesh] Cannot load texture " << textures[i].path << '\n';
-            return false;
-        }
+        size_t slot = 0;
+        while (slot < MapCount && source.type != MapNames[slot]) ++slot;
+        if (slot == MapCount || maps[slot]) { success = false; continue; }
 
-        texture.Bind(textureDimension, i + firstTextureID);
-        const int status = borderColor ? texture.GenerateMipmap(interpType, *borderColor)
-                                       : texture.GenerateMipmap(interpType, wrapType);
-        texture.Unbind();
-        if (status != 0)
+        Texture image;
+        auto name = std::make_shared<TextureName>();
+        if (image.Create(source.path.c_str(), 0, GL_TEXTURE0))
         {
-            std::cerr << "[ERROR] [Mesh] Cannot upload texture " << textures[i].path << '\n';
-            return false;
+            glGenTextures(1, &name->id);
+            if (name->id)
+            {
+                image.Bind(target, name->id);
+                const int result = border ? image.GenerateMipmap(filter, *border)
+                                          : image.GenerateMipmap(filter, wrap);
+                if (result == 0)
+                {
+                    maps[slot] = std::move(name);
+                    continue;
+                }
+            }
         }
-
-        std::string name = textures[i].type;
-        if (name == "texture_diffuse") name += std::to_string(diffuseNr++);
-        Utils::Send1i_Uniform(shaderID, name.c_str(), i);
+        std::cerr << "[WARNING] [Mesh] Cannot load " << source.type << " " << source.path << '\n';
+        success = false;
     }
-    hasTexture = !textures.empty();
-    return hasTexture;
+    glBindTexture(GL_TEXTURE_2D, previous);
+    glActiveTexture(active);
+    hasTexture = bool(maps[0]);
+    return success;
 }
 
 void Mesh::DeleteTextures()
 {
-    Texture texture;
-    for (GLuint i = 0; i < textures.size(); i++)
-    {
-        texture.Delete(i); // Delete proper texture from memory
-    }
+    maps = {};
+    hasTexture = false;
 }
 
 // Match the uploaded geometry, including meshes whose origin lies outside the box.
@@ -221,36 +223,34 @@ void Mesh::Draw(GLuint shaderID, Mesh& parent, glm::vec3 position, glm::vec3 rot
     Draw(shaderID, Transform(position + parent.position, rotation + parent.rotation, scale * parent.scale), color);
 }
 
-void Mesh::Draw(GLuint shaderID, const glm::mat4& model, glm::vec3 tint, GLuint diffuseOverride)
+void Mesh::Draw(GLuint shaderID, const glm::mat4& model, glm::vec3 tint, const MaterialMaps* overrides)
 {
-    Utils::Send1i_Uniform(shaderID, "hasTexture", diffuseOverride != 0 || hasTexture);
-    Utils::SendMatrix4x4_Uniform(shaderID, "model", model); // Send view matrix as uniform to the GPU
-    Utils::Send3f_Uniform(shaderID, "objColor", tint); // Send color as uniform to the GPU
-
-    if (diffuseOverride)
+    Utils::SendMatrix4x4_Uniform(shaderID, "model", model);
+    Utils::Send3f_Uniform(shaderID, "objColor", tint);
+    static constexpr const char* flags[] = {"hasTexture", "hasSpecular", "hasNormal", "hasHeight"};
+    static constexpr const char* samplers[] = {"texture_diffuse1", "texture_specular1", "texture_normal1", "texture_height1"};
+    GLint active = 0, previous[MapCount]{};
+    bool bound[MapCount]{};
+    for (size_t i = 0; i < MapCount; ++i)
     {
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, diffuseOverride);
-        Utils::Send1i_Uniform(shaderID, "texture_diffuse1", 0);
-        vao.Bind();
-        glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(indices.size()), GL_UNSIGNED_INT, nullptr);
-        vao.Unbind();
-        glBindTexture(GL_TEXTURE_2D, 0);
-        return;
+        const auto& map = overrides && (*overrides)[i] ? (*overrides)[i] : maps[i];
+        Utils::Send1i_Uniform(shaderID, flags[i], map ? 1 : 0);
+        if (!map) continue;
+        if (!active) glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
+        glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(i));
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous[i]);
+        bound[i] = true;
+        glBindTexture(GL_TEXTURE_2D, map->id);
+        Utils::Send1i_Uniform(shaderID, samplers[i], static_cast<int>(i));
     }
-
-    // Draw mesh
-    Texture texture;
     vao.Bind();
-    for (GLuint i = 0; hasTexture && i < textures.size(); i++)
-    {
-        texture.Bind(textureDimension, i + firstTextureID); // Bind proper texture to the GPU
-    }
-    glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_INT, 0);
+    glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(indices.size()), GL_UNSIGNED_INT, nullptr);
     vao.Unbind();
-    for (GLuint i = 0; hasTexture && i < textures.size(); i++)
-    {
-        texture.Unbind(); // Unbind texture
-    }
-    glActiveTexture(GL_TEXTURE0); // Reset to default texture
+    for (size_t i = 0; i < MapCount; ++i)
+        if (bound[i])
+        {
+            glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(i));
+            glBindTexture(GL_TEXTURE_2D, previous[i]);
+        }
+    if (active) glActiveTexture(active);
 }

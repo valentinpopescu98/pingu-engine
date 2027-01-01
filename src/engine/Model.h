@@ -31,7 +31,7 @@ class Model
         {
             return preorder < other.preorder && other.preorder < branchEnd;
         }
-        bool SetAsset(AssetKind kind, const ProjectFiles::Path& path, std::string& error);
+        bool SetAsset(AssetKind kind, const ProjectFiles::Path& path, std::string& error, MapSlot slot = MapSlot::Diffuse);
 		bool CreateTextures(GLuint firstTextureID, GLuint program = 0);
 		void DeleteTextures();
 		void Draw(GLuint shaderID, const Culler* frustum = nullptr);
@@ -50,14 +50,12 @@ class Model
 		GLuint nextTextureID;
 	private:
 		int CheckErrors(const aiScene* scene, Assimp::Importer& importer);
-		std::vector<TextureStruct> ReadTexturesOfType(aiMaterial* mat, aiTextureType type, std::string typeName);
 		Mesh ProcessMesh(aiMesh* mesh, const aiScene* scene);
 		void ProcessNode(aiNode* node, const aiScene* scene);
 
 		// Variables for Model class
-		std::vector<TextureStruct> textures;
+		MaterialMaps overrides{};
         std::vector<Mesh> meshes, originalMeshes;
-        GLuint diffuseOverride = 0;
         size_t preorder = 0, branchEnd = 0;
         void RestoreGeometry();
 		std::string texturesDirPath;

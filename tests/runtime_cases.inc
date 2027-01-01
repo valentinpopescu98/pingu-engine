@@ -306,9 +306,10 @@ static void textureRows()
     Mesh mesh;
     mesh.textures = {{"texture_diffuse", "rows.tga"}};
     const glm::vec3 border(0.25f, 0.5f, 0.75f);
+    glEnable(GL_TEXTURE_2D); // Invalid capability in a core profile, unrelated to loading.
     CHECK(mesh.CreateTextures(shader.id, id, GL_TEXTURE_2D, GL_NEAREST, border));
     CHECK(RegressionAccess::textured(mesh));
-    t.Bind(GL_TEXTURE_2D, id);
+    t.Bind(GL_TEXTURE_2D, RegressionAccess::mapID(mesh, 0));
     float actual[4];
     glGetTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, actual);
     CHECK(actual[0] == border.r && actual[1] == border.g && actual[2] == border.b && actual[3] == 1.0f);

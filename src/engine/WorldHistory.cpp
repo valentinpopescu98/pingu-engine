@@ -144,10 +144,13 @@ bool World::Transfer(History& from, History& to)
                     change.assetKind = AssetKind::Geometry;
                     change.assetPath = old.renderer->geometryAsset;
                 }
-                else if (old.renderer->diffuseAsset != live->renderer->diffuseAsset)
+                else for (size_t i = 0; i < MapCount; ++i)
                 {
+                    if (old.renderer->images[i] == live->renderer->images[i]) continue;
                     change.assetKind = AssetKind::Image;
-                    change.assetPath = old.renderer->diffuseAsset;
+                    change.slot = static_cast<MapSlot>(i);
+                    change.assetPath = old.renderer->images[i];
+                    break;
                 }
                 if (change.assetKind != AssetKind::Other && !apply(inverse)) return false;
             }
