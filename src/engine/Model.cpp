@@ -56,11 +56,13 @@ void Model::Import(Model& parent, std::string modelPath, std::string texturesDir
 // Create textures for imported models
 bool Model::CreateTextures(GLuint firstTextureID, GLuint program)
 {
+    // One cache per import pass so reloading re-reads edited files.
+    Mesh::ImageCache cache;
     bool success = true;
     for (GLuint i = 0; i < meshes.size(); i++)
     {
         // Visit every mesh so a failed reload also clears later meshes' stale maps.
-        if (!meshes[i].CreateTextures(program, firstTextureID, GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT))
+        if (!meshes[i].UploadTextures(program, firstTextureID, GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT, nullptr, &cache))
             success = false;
     }
 

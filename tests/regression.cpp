@@ -399,6 +399,10 @@ static void lighting()
     mesh.textures = {{"texture_normal","side.ppm"}};
     CHECK(mesh.CreateTextures(s.id, 0, GL_TEXTURE_2D, GL_NEAREST, GL_REPEAT));
     CHECK(pixel(eye,eye,0,1,0) < 6);
+    writeFile("slope.pgm", std::string("P5\n3 1\n255\n") + std::string("\x00\x80\xff",3));
+    mesh.textures = {{"texture_height","slope.pgm"}};
+    CHECK(mesh.CreateTextures(s.id, 0, GL_TEXTURE_2D, GL_NEAREST, GL_REPEAT));
+    CHECK(std::abs(pixel(eye,eye,0,1,0) - 180) <= 3);
     mesh.DeleteTextures();
     CHECK(pixel(eye,eye,0,1,0) >= 252);
     mesh.rotation.y = 60;

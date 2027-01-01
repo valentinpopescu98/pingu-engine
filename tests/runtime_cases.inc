@@ -315,6 +315,21 @@ static void textureRows()
     CHECK(actual[0] == border.r && actual[1] == border.g && actual[2] == border.b && actual[3] == 1.0f);
     t.Unbind();
 
+    // A name already bound to another target must not redirect an upload.
+    GLuint cube;
+    glGenTextures(1, &cube);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, cube);
+    Texture rejected;
+    CHECK(rejected.Create("gray.pgm", 0, GL_TEXTURE0));
+    rejected.Bind(GL_TEXTURE_2D, RegressionAccess::mapID(mesh,0));
+    rejected.Bind(GL_TEXTURE_2D, cube);
+    CHECK(rejected.GenerateMipmap(GL_NEAREST, GL_REPEAT) == -1);
+    GLint preserved = 0;
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &preserved);
+    CHECK(preserved == 3);
+    rejected.Unbind();
+    glDeleteTextures(1, &cube);
+
     // An undersized unpack buffer rejects the transfer even though the old level
     // already has the requested size. A width/height query alone would pass.
     GLuint pbo;

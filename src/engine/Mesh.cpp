@@ -117,7 +117,7 @@ bool Mesh::CreateTextures(GLuint shaderID, GLuint firstTextureID, GLenum texture
 }
 
 bool Mesh::UploadTextures(GLuint, GLuint, GLenum target, GLint filter,
-                          GLint wrap, const float (*border)[4])
+                          GLint wrap, const float (*border)[4], ImageCache* cache)
 {
     DeleteTextures();
     if (target != GL_TEXTURE_2D || (wrap == GL_CLAMP_TO_BORDER && !border)) return false;
@@ -132,6 +132,15 @@ bool Mesh::UploadTextures(GLuint, GLuint, GLenum target, GLint filter,
         while (slot < MapCount && source.type != MapNames[slot]) ++slot;
         if (slot == MapCount || maps[slot]) { success = false; continue; }
 
+        if (cache)
+        {
+            auto found = cache->find(source.path);
+            if (found != cache->end())
+            {
+                maps[slot] = found->second;
+                continue;
+            }
+        }
         Texture image;
         auto name = std::make_shared<TextureName>();
         if (image.Create(source.path.c_str(), 0, GL_TEXTURE0))
@@ -144,6 +153,7 @@ bool Mesh::UploadTextures(GLuint, GLuint, GLenum target, GLint filter,
                                           : image.GenerateMipmap(filter, wrap);
                 if (result == 0)
                 {
+                    if (cache) cache->emplace(source.path, name);
                     maps[slot] = std::move(name);
                     continue;
                 }

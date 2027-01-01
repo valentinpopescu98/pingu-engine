@@ -16,6 +16,7 @@
 #include "EBO.h"
 
 #include <array>
+#include <unordered_map>
 #include <memory>
 
 enum class MapSlot : size_t { Diffuse, Specular, Normal, Height, Count };
@@ -37,6 +38,8 @@ class Mesh
 {
 	friend struct RegressionAccess;
     friend class Culler;
+    friend class Model;
+    using ImageCache = std::unordered_map<std::string, std::shared_ptr<TextureName>>;
 	public:
         void CreateBuffers(std::vector<VertexStruct> vertices, std::vector<GLuint> indices,
             Mesh& parent, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale, glm::vec3 color);
@@ -75,7 +78,7 @@ class Mesh
         EBO ebo;
 
         bool UploadTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType,
-                            GLint wrapType, const float (*borderColor)[4]);
+                            GLint wrapType, const float (*borderColor)[4], ImageCache* cache = nullptr);
         bool hasTexture = false;
         MaterialMaps maps{};
 };
