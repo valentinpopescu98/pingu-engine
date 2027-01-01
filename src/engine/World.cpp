@@ -128,8 +128,10 @@ bool World::Init(const ProjectFiles::Path& assets)
 
 	// Texture setup writes sampler uniforms to the current program.
 	objectShader.Use();
-	meshObjects[0].CreateTextures(objectShader.id, 0, GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT);
-	meshObjects[1].CreateTextures(objectShader.id, meshObjects[0].textures.size(), GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT);
+	if (!meshObjects[0].CreateTextures(objectShader.id, 0, GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT))
+		std::cerr << "[WARNING] [World] Drawing the cube without " << defaultTexture.front().path << '\n';
+	if (!meshObjects[1].CreateTextures(objectShader.id, meshObjects[0].textures.size(), GL_TEXTURE_2D, GL_LINEAR, GL_REPEAT))
+		std::cerr << "[WARNING] [World] Drawing the pyramid without " << noiseTexture.front().path << '\n';
 
 	// Create models
 	if (!parser.CreateModels(modelLights, modelObjects, objectShader.id, &project.files))

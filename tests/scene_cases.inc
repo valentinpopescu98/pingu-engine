@@ -317,7 +317,7 @@ static void meshMaterials()
     // Isolate map assignment from #28 by supplying the program and reserving names.
     GLuint names[2];
     glGenTextures(2, names);
-    model.CreateTextures(names[0], s.id);
+    CHECK(model.CreateTextures(names[0], s.id));
     const auto& first = meshes[0].textures;
     const auto& second = meshes[1].textures;
     CHECK(!first.empty() && !second.empty());
@@ -325,6 +325,11 @@ static void meshMaterials()
     const bool same = first.size() == 1 && second.size() == 1 && first[0].path == second[0].path;
     const bool correct = first.size() == 1 && second.size() == 1 &&
                          fs::path(second[0].path).filename() == "blue.ppm";
+    for (const auto& mesh : meshes) CHECK(RegressionAccess::textured(mesh));
+    writeFile("red.ppm", "invalid");
+    writeFile("blue.ppm", "invalid");
+    CHECK(!model.CreateTextures(names[0], s.id));
+    for (const auto& mesh : meshes) CHECK(!RegressionAccess::textured(mesh));
     model.DeleteBuffers();
     model.DeleteTextures();
     glDeleteTextures(2, names);

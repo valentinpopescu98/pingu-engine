@@ -196,7 +196,8 @@ bool XmlParser::CreateModels(std::vector<Model>& lights, std::vector<Model>& obj
         else
         {
             model.Import(origin, mesh.model, mesh.texturePath, model.position, model.rotation, model.scale, model.color);
-            model.CreateTextures(texture, program);
+            if (!model.CreateTextures(texture, program))
+                assetWarning += node.id + " / " + mesh.model + " - drawing affected meshes without textures\n";
             texture = model.nextTextureID;
         }
         if (!mesh.geometryAsset.empty()) restore(AssetKind::Geometry, mesh.geometryAsset);

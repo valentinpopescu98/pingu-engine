@@ -27,8 +27,8 @@ class Mesh
         void CreateBuffers(std::vector<VertexStruct> vertices, std::vector<GLuint> indices);
         void CreateBuffers(std::vector<VertexStruct> vertices, std::vector<GLuint> indices, std::vector<TextureStruct> textures);
         void DeleteBuffers();
-        void CreateTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType, GLint wrapType);
-        void CreateTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType, glm::vec3 borderColor);
+        bool CreateTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType, GLint wrapType);
+        bool CreateTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType, glm::vec3 borderColor);
         void DeleteTextures();
         bool IntersectsBounds(const glm::mat4& world, glm::vec3 start, glm::vec3 direction, float distance) const;
         static glm::mat4 Transform(glm::vec3 position, glm::vec3 rotation, glm::vec3 scale);
@@ -55,10 +55,9 @@ class Mesh
         VAO vao;
         VBO vbo;
         EBO ebo;
-        Texture texture;
 
-        /* Variable that toggles when any of the CreateTexture overloads is called.
-           To work properly, you need to create a new Mesh or Model class for every new object, even if it is of the same type. */
+        bool UploadTextures(GLuint shaderID, GLuint firstTextureID, GLenum textureDimension, GLint interpType,
+                            GLint wrapType, const float (*borderColor)[4]);
         bool hasTexture = false;
         GLenum textureDimension;
         GLuint firstTextureID;

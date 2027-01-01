@@ -20,6 +20,7 @@ static GLFWwindow* window = nullptr;
 
 struct RegressionAccess
 {
+    static bool textured(const Mesh& mesh) { return mesh.hasTexture; }
     static const auto& pool(const ParticleSystem& p) { return p.particles; }
     static const auto& meshes(const Model& m) { return m.meshes; }
     static void bounds(Mesh& mesh, glm::vec3 lo, glm::vec3 hi)

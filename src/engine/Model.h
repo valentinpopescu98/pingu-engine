@@ -32,7 +32,7 @@ class Model
             return preorder < other.preorder && other.preorder < branchEnd;
         }
         bool SetAsset(AssetKind kind, const ProjectFiles::Path& path, std::string& error);
-		void CreateTextures(GLuint firstTextureID, GLuint program = 0);
+		bool CreateTextures(GLuint firstTextureID, GLuint program = 0);
 		void DeleteTextures();
 		void Draw(GLuint shaderID, const Culler* frustum = nullptr);
 

@@ -2,20 +2,23 @@
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
 #include <stb/stb_image.h>
-#include <iostream>
+#include <memory>
 
 class Texture
 {
 	public:
-		void Create(const char* imagePath, GLuint id, GLenum unit);
+		bool Create(const char* imagePath, GLuint id, GLenum unit);
 		void Delete(GLuint id);
 		void Bind(GLenum dimension, GLuint id);
 		void Unbind();
 		int GenerateMipmap(GLint interpType, GLint wrapType);
-		void GenerateMipmap(GLint interpType, float borderColor[]);
+		// A border color always supplies all four components, including alpha.
+		int GenerateMipmap(GLint interpType, const float (&borderColor)[4]);
 
-		GLenum dimension;
+		GLenum dimension = GL_TEXTURE_2D;
 	private:
-		int widthImage, heightImage, numColCh; // Width, height and number of color channels
-		unsigned char* bytes;
+		int Upload(GLint interpType, GLint wrapType, const float* borderColor);
+		int widthImage = 0, heightImage = 0;
+		GLenum format = 0;
+		std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> bytes{nullptr, stbi_image_free};
 };
